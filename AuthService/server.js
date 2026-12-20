@@ -1,10 +1,12 @@
-const express = require("express");
+import express from "express";
+import { connectDB } from "./src/config/db.js";
+
 const app = express();
 
-app.get("/login", (req, res) => {
-  res.send("Login route");
-});
+app.use(express.json());
 
-app.listen(3000, () => {
-  console.log("AuthService is running on port 3000");
+await connectDB();
+
+app.listen(process.env.PORT, () => {
+  console.log(`Server running on port ${process.env.PORT}`);
 });
