@@ -17,11 +17,7 @@ const passwordSchema = z
   .refine((password) => password.trim().length > 0, "Password cannot be blank");
 
 export const registerSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "Name must be at least 2 characters")
-    .max(100, "Name cannot exceed 100 characters"),
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
 
   email: emailSchema,
 

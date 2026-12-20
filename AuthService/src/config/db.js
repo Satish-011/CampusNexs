@@ -18,4 +18,4 @@ const connectDB = async () => {
   }
 };
 
-export { pool, db, connectDB };
+export { db, pool, connectDB };

@@ -3,6 +3,8 @@ import { users } from "../models/user.model.js";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import { generateTokens } from "../utils/generateTokens.js";
+import { setToken } from "../utils/setToken.js";
 
 export const registerController = async (req, res) => {
   try {
@@ -35,9 +37,14 @@ export const registerController = async (req, res) => {
       });
     }
 
+    const { accessToken, refreshToken } = generateTokens(user.id);
+
+    setToken(res, refreshToken);
+
     return res.status(201).json({
       success: true,
       message: "User registered successfully",
+      accessToken,
       user,
     });
   } catch (error) {
@@ -67,7 +74,10 @@ export const loginController = async (req, res) => {
       });
     }
 
-    const isPasswordValid = await bcrypt.compare(password, user.password);
+    const isPasswordValid = await bcrypt.compare(
+      password,
+      user.password
+    );
 
     if (!isPasswordValid) {
       return res.status(401).json({
@@ -76,20 +86,14 @@ export const loginController = async (req, res) => {
       });
     }
 
-    const token = jwt.sign(
-      {
-        userId: user.id,
-      },
-      process.env.JWT_SECRET,
-      {
-        expiresIn: process.env.JWT_EXPIRES_IN || "1h",
-      },
-    );
+    const { accessToken, refreshToken } = generateTokens(user.id);
+
+    setToken(res, refreshToken);
 
     return res.status(200).json({
       success: true,
       message: "Login successful",
-      token,
+      accessToken,
       user: {
         id: user.id,
         name: user.name,
@@ -103,6 +107,42 @@ export const loginController = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Internal server error",
+    });
+  }
+};
+
+export const refreshController = async (req, res) => {
+  try {
+    const token = req.cookies.refreshToken;
+
+    if (!token) {
+      return res.status(401).json({
+        success: false,
+        message: "Refresh token missing",
+      });
+    }
+
+    const decoded = jwt.verify(
+      token,
+      process.env.REFRESH_TOKEN_SECRET,
+      { algorithms: ["HS256"] }
+    );
+
+    const { accessToken, refreshToken } = generateTokens(
+      decoded.userId
+    );
+
+    setToken(res, refreshToken);
+
+    return res.status(200).json({
+      success: true,
+      message: "Tokens refreshed successfully",
+      accessToken,
+    });
+  } catch (error) {
+    return res.status(401).json({
+      success: false,
+      message: "Invalid or expired refresh token",
     });
   }
 };
