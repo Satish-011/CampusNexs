@@ -1,16 +1,23 @@
 import { db } from "../config/db.js";
 import { users } from "../models/user.model.js";
+import { tokenBlacklist } from "../models/tokenBlacklist.model.js";
+
 import { eq } from "drizzle-orm";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+
 import { generateTokens } from "../utils/generateTokens.js";
 import { setToken } from "../utils/setToken.js";
+
+// REGISTER
 
 export const registerController = async (req, res) => {
   try {
     const { name, email, password, batch } = req.body;
 
-    const hashedPassword = await bcrypt.hash(password, 12);
+    const salt = await bcrypt.genSalt(12);
+
+    const hashedPassword = await bcrypt.hash(password, salt);
 
     const [user] = await db
       .insert(users)
@@ -37,7 +44,7 @@ export const registerController = async (req, res) => {
       });
     }
 
-    const { accessToken, refreshToken } = generateTokens(user.id);
+    const { accessToken, refreshToken } = await generateTokens(user.id);
 
     setToken(res, refreshToken);
 
@@ -57,6 +64,8 @@ export const registerController = async (req, res) => {
   }
 };
 
+// LOGIN
+
 export const loginController = async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -74,10 +83,7 @@ export const loginController = async (req, res) => {
       });
     }
 
-    const isPasswordValid = await bcrypt.compare(
-      password,
-      user.password
-    );
+    const isPasswordValid = await bcrypt.compare(password, user.password);
 
     if (!isPasswordValid) {
       return res.status(401).json({
@@ -86,7 +92,7 @@ export const loginController = async (req, res) => {
       });
     }
 
-    const { accessToken, refreshToken } = generateTokens(user.id);
+    const { accessToken, refreshToken } = await generateTokens(user.id);
 
     setToken(res, refreshToken);
 
@@ -111,26 +117,81 @@ export const loginController = async (req, res) => {
   }
 };
 
-export const refreshController = async (req, res) => {
-  try {
-    const token = req.cookies.refreshToken;
+// REFRESH TOKEN
 
-    if (!token) {
+export const refreshController = async (req, res) => {
+  const token = req.cookies?.refreshToken;
+
+  if (!token) {
+    return res.status(401).json({
+      success: false,
+      message: "Refresh token missing",
+    });
+  }
+
+  let decoded;
+
+  try {
+    decoded = jwt.verify(token, process.env.REFRESH_TOKEN_SECRET, {
+      algorithms: ["HS256"],
+    });
+
+    if (
+      decoded.type !== "refresh" ||
+      !decoded.jti ||
+      !decoded.userId ||
+      !decoded.accessId ||
+      !Number.isInteger(decoded.exp) ||
+      !Number.isInteger(decoded.accessExpiry)
+    ) {
       return res.status(401).json({
         success: false,
-        message: "Refresh token missing",
+        message: "Invalid refresh token",
+      });
+    }
+  } catch (error) {
+    return res.status(401).json({
+      success: false,
+      message: "Invalid or expired refresh token",
+    });
+  }
+
+  try {
+    const tokens = await db.transaction(async (tx) => {
+      const [result] = await tx
+        .insert(tokenBlacklist)
+        .values({
+          tokenId: decoded.jti,
+          expiresAt: new Date(decoded.exp * 1000),
+        })
+        .onConflictDoNothing()
+        .returning();
+
+      if (!result) {
+        return null;
+      }
+
+      if (decoded.accessExpiry * 1000 > Date.now()) {
+        await tx
+          .insert(tokenBlacklist)
+          .values({
+            tokenId: decoded.accessId,
+            expiresAt: new Date(decoded.accessExpiry * 1000),
+          })
+          .onConflictDoNothing();
+      }
+
+      return generateTokens(decoded.userId, tx);
+    });
+
+    if (!tokens) {
+      return res.status(401).json({
+        success: false,
+        message: "Please login again",
       });
     }
 
-    const decoded = jwt.verify(
-      token,
-      process.env.REFRESH_TOKEN_SECRET,
-      { algorithms: ["HS256"] }
-    );
-
-    const { accessToken, refreshToken } = generateTokens(
-      decoded.userId
-    );
+    const { accessToken, refreshToken } = tokens;
 
     setToken(res, refreshToken);
 
@@ -140,9 +201,106 @@ export const refreshController = async (req, res) => {
       accessToken,
     });
   } catch (error) {
+    console.error("Refresh error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// LOGOUT
+
+export const logoutController = async (req, res) => {
+  const refreshToken = req.cookies?.refreshToken;
+
+  if (!refreshToken) {
+    return res.status(401).json({
+      success: false,
+      message: "Refresh token missing",
+    });
+  }
+
+  let decoded;
+
+  try {
+    decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET, {
+      algorithms: ["HS256"],
+    });
+
+    if (
+      decoded.type !== "refresh" ||
+      !decoded.jti ||
+      !decoded.userId ||
+      !decoded.accessId ||
+      !Number.isInteger(decoded.exp) ||
+      !Number.isInteger(decoded.accessExpiry)
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid refresh token",
+      });
+    }
+  } catch (error) {
     return res.status(401).json({
       success: false,
       message: "Invalid or expired refresh token",
+    });
+  }
+
+  try {
+    const revoked = await db.transaction(async (tx) => {
+      const [result] = await tx
+        .insert(tokenBlacklist)
+        .values({
+          tokenId: decoded.jti,
+          expiresAt: new Date(decoded.exp * 1000),
+        })
+        .onConflictDoNothing()
+        .returning();
+
+      if (!result) {
+        return false;
+      }
+
+      if (decoded.accessExpiry * 1000 > Date.now()) {
+        await tx
+          .insert(tokenBlacklist)
+          .values({
+            tokenId: decoded.accessId,
+            expiresAt: new Date(decoded.accessExpiry * 1000),
+          })
+          .onConflictDoNothing();
+      }
+
+      return true;
+    });
+
+    if (!revoked) {
+      return res.status(401).json({
+        success: false,
+        message: "Token already revoked",
+      });
+    }
+
+    res.clearCookie("refreshToken", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      path: "/",
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Logged out successfully",
+    });
+  } catch (error) {
+    console.error("Logout error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
     });
   }
 };

@@ -8,6 +8,13 @@
       "when": 1797805661597,
       "tag": "0000_empty_groot",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797977837909,
+      "tag": "0001_right_red_wolf",
+      "breakpoints": true
     }
   ]
 }
