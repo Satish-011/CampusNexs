@@ -1,60 +1,46 @@
 import jwt from "jsonwebtoken";
+
+import { ApiError } from "../utils/apiError.js";
+
 import { isTokenBlacklisted } from "../utils/isTokenBlacklisted.js";
 
-export const authMiddleware = async (req, res, next) => {
+export async function authMiddleware(req, res, next) {
   const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
 
   if (!token) {
-    return res.status(401).json({
-      success: false,
-      message: "Access token missing",
-    });
+    throw new ApiError(401, "Access token missing");
   }
 
-  let decoded;
+  let data;
 
   try {
-    decoded = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET, {
+    data = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET, {
       algorithms: ["HS256"],
     });
-
-    if (
-      decoded.type !== "access" ||
-      !decoded.jti ||
-      !decoded.userId ||
-      !Number.isInteger(decoded.exp)
-    ) {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid access token",
-      });
-    }
-  } catch (error) {
-    return res.status(401).json({
-      success: false,
-      message: "Invalid or expired access token",
-    });
-  }
-
-  try {
-    const isBlacklisted = await isTokenBlacklisted(decoded.jti);
-
-    if (isBlacklisted) {
-      return res.status(401).json({
-        success: false,
-        message: "Please login again",
-      });
+  } catch (err) {
+    if (!(err instanceof jwt.JsonWebTokenError)) {
+      throw err;
     }
 
-    req.userId = decoded.userId;
-    req.accessTokenId = decoded.jti;
-    req.accessTokenExpiry = decoded.exp;
-
-    return next();
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
+    throw new ApiError(401, "Invalid or expired access token");
   }
-};
+
+  if (
+    data.type !== "access" ||
+    !data.jti ||
+    !data.userId ||
+    !Number.isInteger(data.exp)
+  ) {
+    throw new ApiError(401, "Invalid access token");
+  }
+
+  if (await isTokenBlacklisted(data.jti)) {
+    throw new ApiError(401, "Please login again");
+  }
+
+  req.userId = data.userId;
+  req.accessTokenId = data.jti;
+  req.accessTokenExpiry = data.exp;
+
+  next();
+}
