@@ -304,3 +304,39 @@ export const logoutController = async (req, res) => {
     });
   }
 };
+
+export const getCurrentUserController = async (req, res) => {
+  try {
+    const [user] = await db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        batch: users.batch,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .where(eq(users.id, req.userId))
+      .limit(1);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "User fetched successfully",
+      user,
+    });
+  } catch (error) {
+    console.error("Get current user error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};

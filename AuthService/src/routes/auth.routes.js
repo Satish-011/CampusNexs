@@ -5,9 +5,12 @@ import {
   loginController,
   refreshController,
   logoutController,
+  getCurrentUserController,
 } from "../controller/auth.controller.js";
 
 import { validate } from "../middleware/validate.middleware.js";
+
+import { authMiddleware } from "../middleware/auth.middlewares.js";
 
 import { registerSchema, loginSchema } from "../validations/auth.validation.js";
 
@@ -20,5 +23,7 @@ router.post("/login", validate(loginSchema), loginController);
 router.post("/refresh", refreshController);
 
 router.post("/logout", logoutController);
+
+router.get("/me", authMiddleware, getCurrentUserController);
 
 export default router;
