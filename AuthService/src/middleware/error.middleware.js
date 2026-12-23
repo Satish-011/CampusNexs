@@ -23,6 +23,18 @@ export function errorMiddleware(err, req, res, next) {
       errors: err.errors,
     });
   }
+  if (err instanceof ApiError && err.statusCode === 503) {
+    logger.error(err.message, {
+      statusCode: 503,
+      method: req.method,
+      route: req.route?.path,
+    });
+
+    return res.status(503).json({
+      success: false,
+      message: "Service temporarily unavailable",
+    });
+  }
 
   const messages = {
     400: "Invalid request body",
