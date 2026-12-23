@@ -1,5 +1,5 @@
 import express from "express";
-
+import { rateLimiter } from "../middleware/rateLimiter.middleware.js";
 import {
   registerController,
   loginController,
@@ -18,7 +18,12 @@ const router = express.Router();
 
 router.post("/register", validate(registerSchema), registerController);
 
-router.post("/login", validate(loginSchema), loginController);
+router.post(
+  "/login",
+  rateLimiter(5, 60000),
+  validate(loginSchema),
+  loginController,
+);
 
 router.post("/refresh", refreshController);
 
