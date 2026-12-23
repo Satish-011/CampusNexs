@@ -1,24 +1,34 @@
 import cron from "node-cron";
-import { db } from "../config/db.js";
-import { tokenBlacklist } from "../models/tokenBlacklist.model.js";
+
 import { lte } from "drizzle-orm";
 
-export const startTokenCleanup = () => {
-  cron.schedule(
+import { db } from "../config/db.js";
+
+import { tokenBlacklist } from "../models/tokenBlacklist.model.js";
+
+import { logger } from "../utils/logger.js";
+
+export function startTokenCleanup() {
+  return cron.schedule(
     "*/15 * * * *",
     async () => {
       try {
-        await db
+        const result = await db
           .delete(tokenBlacklist)
           .where(lte(tokenBlacklist.expiresAt, new Date()));
 
-        console.log("Expired tokens deleted successfully");
+        logger.info("Token cleanup completed", {
+          deletedCount: result.rowCount,
+        });
       } catch (error) {
-        console.error("Token cleanup failed:", error.message);
+        logger.error("Token cleanup failed", {
+          code: error.cause?.code ?? error.code,
+          errorName: error.name,
+        });
       }
     },
     {
       noOverlap: true,
     },
   );
-};
+}

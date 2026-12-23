@@ -3,16 +3,16 @@ import jwt from "jsonwebtoken";
 
 import { eq } from "drizzle-orm";
 
-import { db } from "../config/db.js";
-import { users } from "../models/user.model.js";
+import { db } from "../src/config/db.js";
+import { users } from "../src/models/user.model.js";
 
-import { tokenBlacklist } from "../models/tokenBlacklist.model.js";
+import { tokenBlacklist } from "../src/models/tokenBlacklist.model.js";
 
-import { generateTokens } from "../utils/generateTokens.js";
+import { generateTokens } from "../src/utils/generateTokens.js";
 
-import { setToken, clearToken } from "../utils/setToken.js";
+import { setToken, clearToken } from "../src/utils/setToken.js";
 
-import { ApiError } from "../utils/apiError.js";
+import { ApiError } from "../src/utils/apiError.js";
 
 const fields = {
   id: users.id,
