@@ -6,7 +6,7 @@ import {
   refreshController,
   logoutController,
   getCurrentUserController,
-} from "../../controller/auth.controller.js";
+} from "../controller/auth.controller.js";
 
 import { validate } from "../middleware/validate.middleware.js";
 

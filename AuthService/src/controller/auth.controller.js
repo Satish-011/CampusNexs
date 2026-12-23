@@ -3,16 +3,17 @@ import jwt from "jsonwebtoken";
 
 import { eq } from "drizzle-orm";
 
-import { db } from "../src/config/db.js";
-import { users } from "../src/models/user.model.js";
+import { db } from "../config/db.js";
+import { redis } from "../config/redis.js";
 
-import { tokenBlacklist } from "../src/models/tokenBlacklist.model.js";
+import { users } from "../models/user.model.js";
+import { tokenBlacklist } from "../models/tokenBlacklist.model.js";
 
-import { generateTokens } from "../src/utils/generateTokens.js";
+import { generateTokens } from "../utils/generateTokens.js";
+import { setToken, clearToken } from "../utils/setToken.js";
 
-import { setToken, clearToken } from "../src/utils/setToken.js";
-
-import { ApiError } from "../src/utils/apiError.js";
+import { ApiError } from "../utils/apiError.js";
+import { logger } from "../utils/logger.js";
 
 const fields = {
   id: users.id,
@@ -195,6 +196,40 @@ export async function logoutController(req, res) {
 // GET CURRENT USER
 
 export async function getCurrentUserController(req, res) {
+  const key = `campusnexs:auth:profile:${req.userId}`;
+
+  res.set("Cache-Control", "private, no-store");
+
+  if (redis?.isReady) {
+    try {
+      const cachedUser = await redis.get(key);
+
+      if (cachedUser) {
+        const user = JSON.parse(cachedUser);
+
+        if (user.id === req.userId) {
+          logger.debug("User profile cache hit");
+
+          return res.status(200).json({
+            success: true,
+            message: "User fetched successfully",
+            user: {
+              id: user.id,
+              name: user.name,
+              email: user.email,
+              batch: user.batch,
+              createdAt: user.createdAt,
+            },
+          });
+        }
+      }
+    } catch (error) {
+      logger.warn("Profile cache read failed");
+    }
+  }
+
+  logger.debug("Fetching user from PostgreSQL");
+
   const [user] = await db
     .select({
       ...fields,
@@ -208,7 +243,20 @@ export async function getCurrentUserController(req, res) {
     throw new ApiError(404, "User not found");
   }
 
-  return res.json({
+  if (redis?.isReady) {
+    try {
+      await redis.set(key, JSON.stringify(user), {
+        expiration: {
+          type: "EX",
+          value: 600,
+        },
+      });
+    } catch (error) {
+      logger.warn("Profile cache write failed");
+    }
+  }
+
+  return res.status(200).json({
     success: true,
     message: "User fetched successfully",
     user,
