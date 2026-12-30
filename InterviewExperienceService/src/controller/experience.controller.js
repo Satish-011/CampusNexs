@@ -4,9 +4,9 @@ import { experiences } from "../models/experience.model.js";
 
 import { rounds } from "../models/round.model.js";
 
-import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { updateExperienceSchema } from "../validations/experience.validation.js";
+import { eq, sql, desc } from "drizzle-orm";
 
 export async function createExperienceController(req, res, next) {
   try {
@@ -163,6 +163,37 @@ export async function updateExperienceController(req, res, next) {
       success: true,
       message: "Experience updated successfully",
       data: result.data,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+export async function getExperiencesByCompanyController(req, res, next) {
+  try {
+    const { companyName } = req.query;
+
+    if (typeof companyName !== "string" || !companyName.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Company name is required",
+      });
+    }
+
+    const result = await db
+      .select()
+      .from(experiences)
+      .where(
+        eq(
+          sql`lower(${experiences.companyName})`,
+          companyName.trim().toLowerCase(),
+        ),
+      )
+      .orderBy(desc(experiences.createdAt));
+
+    return res.status(200).json({
+      success: true,
+      count: result.length,
+      data: result,
     });
   } catch (error) {
     next(error);
