@@ -210,6 +210,47 @@ export async function getExperiencesByCompanyController(req, res, next) {
   }
 }
 
+export async function getExperienceByIdController(req, res, next) {
+  try {
+    const { experienceId } = req.params;
+
+    if (!z.uuid().safeParse(experienceId).success) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid experience ID",
+      });
+    }
+
+    const [experience] = await db
+      .select()
+      .from(experiences)
+      .where(eq(experiences.id, experienceId));
+
+    if (!experience) {
+      return res.status(404).json({
+        success: false,
+        message: "Experience not found",
+      });
+    }
+
+    const interviewRounds = await db
+      .select()
+      .from(rounds)
+      .where(eq(rounds.experienceId, experienceId))
+      .orderBy(rounds.roundNumber);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        ...experience,
+        rounds: interviewRounds,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function getMyExperiencesController(req, res, next) {
   try {
     const userId = req.user?.id;

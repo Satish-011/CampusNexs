@@ -4,6 +4,7 @@ import {
   createExperienceController,
   updateExperienceController,
   getExperiencesByCompanyController,
+  getExperienceByIdController,
   getMyExperiencesController,
   deleteExperienceController,
 } from "../controller/experience.controller.js";
@@ -33,6 +34,8 @@ router.post("/", validate(createExperienceSchema), createExperienceController);
 router.get("/my", getMyExperiencesController);
 
 router.get("/", getExperiencesByCompanyController);
+
+router.get("/:experienceId", getExperienceByIdController);
 
 router.patch(
   "/:experienceId",
