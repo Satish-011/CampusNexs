@@ -168,24 +168,36 @@ export async function updateExperienceController(req, res, next) {
 
 export async function getExperiencesByCompanyController(req, res, next) {
   try {
-    const { companyName } = req.query;
+    const { companyName = "", role = "" } = req.query;
 
-    if (typeof companyName !== "string" || !companyName.trim()) {
+    if (typeof companyName !== "string" || typeof role !== "string") {
       return res.status(400).json({
         success: false,
-        message: "Company name is required",
+        message: "Invalid company name or role",
       });
+    }
+
+    const conditions = [];
+
+    if (companyName.trim()) {
+      conditions.push(
+        eq(
+          sql`lower(${experiences.companyName})`,
+          companyName.trim().toLowerCase(),
+        ),
+      );
+    }
+
+    if (role.trim()) {
+      conditions.push(
+        eq(sql`lower(${experiences.role})`, role.trim().toLowerCase()),
+      );
     }
 
     const result = await db
       .select()
       .from(experiences)
-      .where(
-        eq(
-          sql`lower(${experiences.companyName})`,
-          companyName.trim().toLowerCase(),
-        ),
-      )
+      .where(and(...conditions))
       .orderBy(desc(experiences.createdAt));
 
     return res.status(200).json({
