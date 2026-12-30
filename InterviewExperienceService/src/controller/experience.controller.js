@@ -5,7 +5,7 @@ import { experiences } from "../models/experience.model.js";
 import { rounds } from "../models/round.model.js";
 
 import { z } from "zod";
-import { updateExperienceSchema } from "../validations/experience.validation.js";
+
 import { eq, sql, desc, and } from "drizzle-orm";
 
 export async function createExperienceController(req, res, next) {
@@ -67,6 +67,7 @@ export async function createExperienceController(req, res, next) {
     next(error);
   }
 }
+
 export async function updateExperienceController(req, res, next) {
   try {
     const { experienceId } = req.params;
@@ -87,17 +88,7 @@ export async function updateExperienceController(req, res, next) {
       });
     }
 
-    const validation = updateExperienceSchema.safeParse(req.body);
-
-    if (!validation.success) {
-      return res.status(400).json({
-        success: false,
-        message: "Validation failed",
-        errors: validation.error.issues,
-      });
-    }
-
-    const { rounds: interviewRounds, ...experienceData } = validation.data;
+    const { rounds: interviewRounds, ...experienceData } = req.body;
 
     const result = await db.transaction(async (tx) => {
       const [experience] = await tx
@@ -107,11 +98,17 @@ export async function updateExperienceController(req, res, next) {
         .for("update");
 
       if (!experience) {
-        return { status: 404, message: "Experience not found" };
+        return {
+          status: 404,
+          message: "Experience not found",
+        };
       }
 
       if (experience.userId !== userId) {
-        return { status: 403, message: "Access denied" };
+        return {
+          status: 403,
+          message: "Access denied",
+        };
       }
 
       const [updatedExperience] = await tx
@@ -168,6 +165,7 @@ export async function updateExperienceController(req, res, next) {
     next(error);
   }
 }
+
 export async function getExperiencesByCompanyController(req, res, next) {
   try {
     const { companyName } = req.query;
@@ -199,6 +197,7 @@ export async function getExperiencesByCompanyController(req, res, next) {
     next(error);
   }
 }
+
 export async function getMyExperiencesController(req, res, next) {
   try {
     const userId = req.user?.id;
@@ -225,6 +224,7 @@ export async function getMyExperiencesController(req, res, next) {
     next(error);
   }
 }
+
 export async function deleteExperienceController(req, res, next) {
   try {
     const { experienceId } = req.params;
@@ -248,10 +248,7 @@ export async function deleteExperienceController(req, res, next) {
     const [deletedExperience] = await db
       .delete(experiences)
       .where(
-        and(
-          eq(experiences.id, experienceId),
-          eq(experiences.userId, userId)
-        )
+        and(eq(experiences.id, experienceId), eq(experiences.userId, userId)),
       )
       .returning({ id: experiences.id });
 

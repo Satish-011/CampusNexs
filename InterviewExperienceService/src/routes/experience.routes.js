@@ -8,7 +8,12 @@ import {
   deleteExperienceController,
 } from "../controller/experience.controller.js";
 
-import { createExperienceSchema } from "../validations/experience.validation.js";
+import {
+  createExperienceSchema,
+  updateExperienceSchema,
+} from "../validations/experience.validation.js";
+
+import { validate } from "../middleware/validate.middleware.js";
 
 const router = express.Router();
 
@@ -23,29 +28,17 @@ router.use((req, res, next) => {
   next();
 });
 
-router.post(
-  "/",
-  (req, res, next) => {
-    const result = createExperienceSchema.safeParse(req.body);
-
-    if (!result.success) {
-      return res.status(400).json({
-        success: false,
-        errors: result.error.issues,
-      });
-    }
-
-    req.body = result.data;
-    next();
-  },
-  createExperienceController,
-);
+router.post("/", validate(createExperienceSchema), createExperienceController);
 
 router.get("/my", getMyExperiencesController);
 
 router.get("/", getExperiencesByCompanyController);
 
-router.patch("/:experienceId", updateExperienceController);
+router.patch(
+  "/:experienceId",
+  validate(updateExperienceSchema),
+  updateExperienceController,
+);
 
 router.delete("/:experienceId", deleteExperienceController);
 
