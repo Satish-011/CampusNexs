@@ -6,7 +6,7 @@ import { rounds } from "../models/round.model.js";
 
 import { z } from "zod";
 import { updateExperienceSchema } from "../validations/experience.validation.js";
-import { eq, sql, desc } from "drizzle-orm";
+import { eq, sql, desc, and } from "drizzle-orm";
 
 export async function createExperienceController(req, res, next) {
   try {
@@ -194,6 +194,77 @@ export async function getExperiencesByCompanyController(req, res, next) {
       success: true,
       count: result.length,
       data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+export async function getMyExperiencesController(req, res, next) {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+      });
+    }
+
+    const result = await db
+      .select()
+      .from(experiences)
+      .where(eq(experiences.userId, userId))
+      .orderBy(desc(experiences.createdAt));
+
+    return res.status(200).json({
+      success: true,
+      count: result.length,
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+export async function deleteExperienceController(req, res, next) {
+  try {
+    const { experienceId } = req.params;
+
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+      });
+    }
+
+    if (!z.uuid().safeParse(experienceId).success) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid experience ID",
+      });
+    }
+
+    const [deletedExperience] = await db
+      .delete(experiences)
+      .where(
+        and(
+          eq(experiences.id, experienceId),
+          eq(experiences.userId, userId)
+        )
+      )
+      .returning({ id: experiences.id });
+
+    if (!deletedExperience) {
+      return res.status(404).json({
+        success: false,
+        message: "Experience not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Experience deleted successfully",
     });
   } catch (error) {
     next(error);
