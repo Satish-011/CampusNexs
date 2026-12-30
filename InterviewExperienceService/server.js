@@ -4,6 +4,8 @@ import express from "express";
 
 import { connectDB, pool } from "./src/config/db.js";
 
+import experienceRoutes from "./src/routes/experience.routes.js";
+
 const app = express();
 
 const port = Number(process.env.PORT || 3001);
@@ -15,6 +17,8 @@ app.get("/health", (req, res) => {
     message: "InterviewExperienceService is running",
   });
 });
+
+app.use("/api/experiences", experienceRoutes);
 
 try {
   await connectDB();
