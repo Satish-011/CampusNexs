@@ -34,3 +34,8 @@ export const createExperienceSchema = z.strictObject({
       return new Set(numbers).size === numbers.length;
     }, "Round numbers must be unique"),
 });
+export const updateExperienceSchema = createExperienceSchema
+  .partial()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one field is required",
+  });

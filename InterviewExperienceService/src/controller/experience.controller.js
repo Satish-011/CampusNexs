@@ -4,6 +4,10 @@ import { experiences } from "../models/experience.model.js";
 
 import { rounds } from "../models/round.model.js";
 
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { updateExperienceSchema } from "../validations/experience.validation.js";
+
 export async function createExperienceController(req, res, next) {
   try {
     const {
@@ -58,6 +62,107 @@ export async function createExperienceController(req, res, next) {
       success: true,
       message: "Interview experience created successfully",
       data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+export async function updateExperienceController(req, res, next) {
+  try {
+    const { experienceId } = req.params;
+
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+      });
+    }
+
+    if (!z.uuid().safeParse(experienceId).success) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid experience ID",
+      });
+    }
+
+    const validation = updateExperienceSchema.safeParse(req.body);
+
+    if (!validation.success) {
+      return res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: validation.error.issues,
+      });
+    }
+
+    const { rounds: interviewRounds, ...experienceData } = validation.data;
+
+    const result = await db.transaction(async (tx) => {
+      const [experience] = await tx
+        .select()
+        .from(experiences)
+        .where(eq(experiences.id, experienceId))
+        .for("update");
+
+      if (!experience) {
+        return { status: 404, message: "Experience not found" };
+      }
+
+      if (experience.userId !== userId) {
+        return { status: 403, message: "Access denied" };
+      }
+
+      const [updatedExperience] = await tx
+        .update(experiences)
+        .set({
+          ...experienceData,
+          updatedAt: new Date(),
+        })
+        .where(eq(experiences.id, experienceId))
+        .returning();
+
+      if (interviewRounds) {
+        await tx.delete(rounds).where(eq(rounds.experienceId, experienceId));
+
+        const roundsData = interviewRounds.map((round) => ({
+          experienceId,
+          roundNumber: round.roundNumber,
+          roundName: round.roundName,
+          description: round.description,
+          questions: round.questions,
+        }));
+
+        await tx.insert(rounds).values(roundsData);
+      }
+
+      const updatedRounds = await tx
+        .select()
+        .from(rounds)
+        .where(eq(rounds.experienceId, experienceId))
+        .orderBy(rounds.roundNumber);
+
+      return {
+        status: 200,
+        data: {
+          ...updatedExperience,
+          rounds: updatedRounds,
+        },
+      };
+    });
+
+    if (result.status !== 200) {
+      return res.status(result.status).json({
+        success: false,
+        message: result.message,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Experience updated successfully",
+      data: result.data,
     });
   } catch (error) {
     next(error);
